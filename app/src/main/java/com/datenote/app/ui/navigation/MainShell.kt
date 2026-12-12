@@ -26,7 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.compose.animation.core.tween
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -78,12 +81,6 @@ private val detailEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() ->
 }
 private val detailExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
     slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Left, tween(MotionDuration)) + fadeOut(tween(MotionDuration))
-}
-private val detailPopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(MotionDuration)) + fadeIn(tween(MotionDuration))
-}
-private val detailPopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(MotionDuration)) + fadeOut(tween(MotionDuration))
 }
 
 @Composable
@@ -154,8 +151,22 @@ fun MainShell(
             }
         },
     ) { padding ->
-        NavHost(navController, startDestination = HomeRoute, modifier = Modifier.padding(padding)) {
-            composable(HomeRoute, enterTransition = topLevelEnter, exitTransition = topLevelExit) {
+        val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+        val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+        NavHost(
+            navController = navController,
+            startDestination = HomeRoute,
+            modifier = Modifier.padding(padding),
+            enterTransition = {
+                if (targetState.destination.route in rootRoutes) topLevelEnter() else detailEnter()
+            },
+            exitTransition = {
+                if (initialState.destination.route in rootRoutes) topLevelExit() else detailExit()
+            },
+            popEnterTransition = { dispatcher.backMotion(direction).enter() },
+            popExitTransition = { dispatcher.backMotion(direction).exit() },
+        ) {
+            composable(HomeRoute) {
                 HomeScreen(
                     nickname = nickname,
                     repository = repository,
@@ -168,9 +179,9 @@ fun MainShell(
                     onEdit = { navController.navigate("schedule/$it") },
                 )
             }
-            composable(AllRoute, enterTransition = topLevelEnter, exitTransition = topLevelExit) { AllSchedulesScreen(repository = repository, reminderScheduler = reminderScheduler, preferencesRepository = preferencesRepository, defaultExpandSteps = preferences.defaultExpandSteps, autoCollapseCompletedSteps = preferences.autoCollapseCompletedSteps, onEdit = { navController.navigate("schedule/$it") }) }
-            composable(AiRoute, enterTransition = topLevelEnter, exitTransition = topLevelExit) { AiInputScreen(aiRepository = aiRepository, repository = repository, reminderScheduler = reminderScheduler, preferencesRepository = preferencesRepository, onRequestNotifications = onRequestNotifications) }
-            composable(SettingsRoute, enterTransition = topLevelEnter, exitTransition = topLevelExit) {
+            composable(AllRoute) { AllSchedulesScreen(repository = repository, reminderScheduler = reminderScheduler, preferencesRepository = preferencesRepository, defaultExpandSteps = preferences.defaultExpandSteps, autoCollapseCompletedSteps = preferences.autoCollapseCompletedSteps, onEdit = { navController.navigate("schedule/$it") }) }
+            composable(AiRoute) { AiInputScreen(aiRepository = aiRepository, repository = repository, reminderScheduler = reminderScheduler, preferencesRepository = preferencesRepository, onRequestNotifications = onRequestNotifications) }
+            composable(SettingsRoute) {
                 SettingsScreen(
                     preferencesRepository = preferencesRepository,
                     keyStore = keyStore,
@@ -181,10 +192,10 @@ fun MainShell(
                     onNavigate = { route -> navController.navigate(route) },
                 )
             }
-            composable(SettingsDestination.PERSONALIZATION, enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) {
+            composable(SettingsDestination.PERSONALIZATION) {
                 SettingsPersonalizationScreen(preferencesRepository, keyStore, aiRepository, repository, reminderScheduler, navController::popBackStack)
             }
-            composable(SettingsDestination.SCHEDULE_TYPES, enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) {
+            composable(SettingsDestination.SCHEDULE_TYPES) {
                 ScheduleTypesScreen(
                     repository = repository,
                     onBack = navController::popBackStack,
@@ -192,10 +203,10 @@ fun MainShell(
                     onEdit = { id -> navController.navigate("settings/schedule-types/$id") },
                 )
             }
-            composable(SettingsDestination.NEW_SCHEDULE_TYPE, enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) {
+            composable(SettingsDestination.NEW_SCHEDULE_TYPE) {
                 ScheduleTypeEditorScreen(repository, null, navController::popBackStack, navController::popBackStack)
             }
-            composable(SettingsDestination.EDIT_SCHEDULE_TYPE, arguments = listOf(navArgument("id") { type = NavType.LongType }), enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) { backStackEntry ->
+            composable(SettingsDestination.EDIT_SCHEDULE_TYPE, arguments = listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
                 ScheduleTypeEditorScreen(
                     repository = repository,
                     typeId = backStackEntry.arguments?.getLong("id"),
@@ -203,22 +214,22 @@ fun MainShell(
                     onSaved = navController::popBackStack,
                 )
             }
-            composable(SettingsDestination.AI, enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) {
+            composable(SettingsDestination.AI) {
                 SettingsAiScreen(preferencesRepository, keyStore, aiRepository, repository, reminderScheduler, navController::popBackStack)
             }
-            composable(SettingsDestination.REMINDERS, enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) {
+            composable(SettingsDestination.REMINDERS) {
                 SettingsRemindersScreen(preferencesRepository, keyStore, aiRepository, repository, reminderScheduler, navController::popBackStack)
             }
-            composable(SettingsDestination.RELIABILITY, enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) {
+            composable(SettingsDestination.RELIABILITY) {
                 SettingsReliabilityScreen(preferencesRepository, keyStore, aiRepository, repository, reminderScheduler, onRequestNotifications, navController::popBackStack)
             }
-            composable(SettingsDestination.DATA, enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) {
+            composable(SettingsDestination.DATA) {
                 SettingsDataScreen(preferencesRepository, keyStore, aiRepository, repository, reminderScheduler, navController::popBackStack)
             }
-            composable(SettingsDestination.ABOUT, enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) {
+            composable(SettingsDestination.ABOUT) {
                 SettingsAboutScreen(navController::popBackStack)
             }
-            composable(AddRoute, enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) {
+            composable(AddRoute) {
                 ScheduleEditorScreen(
                     scheduleId = null,
                     repository = repository,
@@ -231,7 +242,7 @@ fun MainShell(
                     onRequestNotifications = onRequestNotifications,
                 )
             }
-            composable(EditRoute, arguments = listOf(navArgument("id") { type = NavType.LongType }), enterTransition = detailEnter, exitTransition = detailExit, popEnterTransition = detailPopEnter, popExitTransition = detailPopExit) { backStackEntry ->
+            composable(EditRoute, arguments = listOf(navArgument("id") { type = NavType.LongType })) { backStackEntry ->
                 ScheduleEditorScreen(
                     scheduleId = backStackEntry.arguments?.getLong("id"),
                     repository = repository,
