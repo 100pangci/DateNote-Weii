@@ -4,11 +4,19 @@
 
 <h1 align="center">维来可期</h1>
 
+<a name="project-top"></a>
+
+<p align="center"><img src=".github/readme-banner.svg" width="100%" alt="Android / Calendar — A place for plans"></p>
+
+<p align="center"><a href="#guide-1">功能</a> &nbsp; · &nbsp; <a href="#guide-2">截图</a> &nbsp; · &nbsp; <a href="#guide-5">构建与安装</a></p>
+
 <p align="center">把每一份期待，都好好安排</p>
 
 “维来可期”取自“未来可期”，是一个支持自然语言录入、日历查看和到期提醒的轻量个人排期应用。
 
 它不需要账号，也不依赖云端即可记录和查看排期。AI 功能是可选的：只有用户主动配置兼容接口并点击“帮我整理”时，输入内容才会发送给所配置的服务。
+
+<a name="guide-1"></a>
 
 ## 功能
 
@@ -23,6 +31,8 @@
 - 设置中的“提醒可靠性”会读取真实的通知/通知渠道状态，并提供官方通知设置、电池设置、应用详情和国产 ROM 自启动说明。应用不会申请统一不存在的“自启动权限”，也不会强制关闭电池优化。
 - 系统文件选择器 JSON 导出/导入，支持追加和事务替换，不申请传统存储权限。
 - 浅色、深色、跟随系统，以及 Android 12+ 动态取色。
+
+<a name="guide-2"></a>
 
 ## 截图
 
@@ -50,6 +60,8 @@
 - 部分手机系统可能会限制后台提醒。如果通知经常延迟，可以允许维来可期自启动，并将电池使用设置为“不受限制”。不同品牌的设置名称可能不同，需要在系统设置中手动确认。
 
 项目只声明实际使用的 `INTERNET`、`ACCESS_NETWORK_STATE` 和 Android 13+ 的 `POST_NOTIFICATIONS`，不申请系统日历、传统存储、精确闹钟或直接忽略电池优化等权限。
+
+<a name="guide-5"></a>
 
 ## 构建与安装
 
@@ -171,3 +183,7 @@ Room Android instrumented 测试：
 ## 开源注意事项
 
 不要提交 API Key、签名文件、`local.properties`、Gradle 缓存、构建产物或真实备份文件。发布正式版本时请替换自己的 applicationId、签名配置和应用图标，并在 GitHub Release 中提供校验和。
+
+---
+
+<p align="center"><a href="https://github.com/100pangci">100pangci</a> &nbsp; · &nbsp; <a href="#project-top">↑ DateNote-Weii</a></p>
