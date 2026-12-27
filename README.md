@@ -22,7 +22,9 @@
 
 - 首次启动设置昵称，昵称仅保存在当前设备的 DataStore 中。
 - 月历首页、每日排期、完成/恢复、推迟一天或一周、编辑和删除。
-- 全部排期列表：全部、最近、今天、已逾期、已完成筛选，以及标题/备注搜索。
+- 支持单日和跨日排期。常用流程可以在“设置 → 排期类型”中保存为步骤模板，编辑排期时再套用。步骤可逐项勾选，全部勾完后仍需手动确认整条排期完成。
+- 全部排期列表可按标题或备注搜索，支持全部、未完成、最近、今天、已逾期、已完成六种筛选。“最近”包括与今天至 30 天后这段时间有重叠的未完成排期。
+- 列表先显示已逾期的排期，再显示覆盖今天和即将开始的排期。已完成项放在最后，最近完成的排在前面。
 - “帮我记”：将自然语言或多行备忘录解析成可编辑草稿，确认后才写入本地数据库。
 - OpenAI-compatible Chat Completions 配置，支持 Base URL、API Key、模型名称和连接测试。
 - API Key 使用 Android Keystore 加密保存，不写入 DataStore、备份文件或日志。
@@ -51,6 +53,8 @@
 
 ## 提醒可靠性与后台限制
 
+提醒以**结束日期**为准，减去设置的提前量（最多 30 天）。未填具体时间时使用设置中的默认提醒时刻，初始值为 09:00。例如周一至周五的排期，周五 17:00 截止、提前 1 天提醒，计划提醒时间就是周四 17:00。重新安排时，已过的提醒时刻不会补发。
+
 普通排期提醒使用 WorkManager 的唯一一次性任务：修改排期会替换旧任务，删除或完成排期会取消任务。应用不使用常驻后台服务、保活进程、开机广播、一分钟轮询或长期 WakeLock；WorkManager 负责系统调度以及系统重启后的恢复。
 
 通知权限、后台运行、电池优化和自启动是不同设置：
@@ -69,10 +73,10 @@
 
 ### GitHub Actions 与自动发布
 
-- 推送到 `main` 会自动执行单元测试、Lint 和 Debug 构建，并上传 Debug APK artifact。
+- 向 `main` 推送或创建 Pull Request 时，[CI](.github/workflows/ci.yml) 会使用 JDK 17 自动执行单元测试、Lint 和 Debug 构建，并上传 Debug APK artifact。
 - 推送形如 `v0.1.0` 的 Tag 会自动构建 Release APK，并使用 `CHANGELOG.md` 创建 GitHub Release。
 - Release Tag 会同步应用版本号：例如 `v1.2.3` 会生成应用内 `1.2.3`，并自动计算对应的 Android `versionCode`。
-- 如需让 GitHub Actions 生成签名 APK，请在仓库 Secrets 中配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`。未配置时仍会生成 Release 构建产物，但不会使用正式签名。
+- [发布工作流](.github/workflows/release.yml) 读取 `app-release.apk` 和 `CHANGELOG.md` 中与标签一致的二级标题（例如 `## v1.2.3`）。缺少对应条目时会停止发布。请在仓库 Secrets 中配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`。未配置时会跳过签名准备，后续复制步骤没有为未签名 APK 设置备用路径。
 
 命令行构建 Debug APK：
 
@@ -108,7 +112,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### 为指定用户预置 AI 配置
 
-如果需要给特定用户生成已经配置好 AI 的 APK，可以在仓库根目录创建 `.env`。`.env` 不会提交到 Git。请使用下面三个固定键名：
+如果需要给特定用户生成已经配置好 AI 的 APK，可以在仓库根目录创建 `.env`。`.env` 不会提交到 Git。前三项为必填，第四项为可选昵称。
 
 ```text
 WEII_AI_BASE_URL = "https://example.com/v1"
@@ -125,22 +129,24 @@ WEII_NICKNAME = "她的昵称"
 
 该配置会写入 APK，并在首次启动且设备尚未配置 AI 时导入本地设置。API Key 一旦写入 APK 就不再是秘密，只适合个人分发，不要把生成的 APK 上传到公开渠道。
 
-接口需要兼容：
+以 `https://api.openai.com/v1` 为例，其他服务请替换为自己的 Base URL。
 
 ```text
-POST {baseUrl}/chat/completions
+POST https://api.openai.com/v1/chat/completions
 Authorization: Bearer {API_KEY}
 Content-Type: application/json
 ```
 
-程序优先请求 `response_format: {"type":"json_object"}`；若服务不支持，会自动以普通 JSON 输出方式重试。昵称不会拼入 system prompt，也不会发送给 AI。
+程序优先请求 `response_format: {"type":"json_object"}`；若请求抛出 Ktor `ResponseException`，会去掉 `response_format` 重试一次。连接测试发送固定测试消息。昵称不会拼入 system prompt，也不会发送给 AI。
 
 ## 数据与隐私
 
 - Room 数据库文件名为 `date_note.db`，排期日期保存为 `LocalDate.toEpochDay()`，具体时间保存为当天分钟数。
 - 昵称、主题和 AI 普通配置保存在 DataStore；昵称不写入 Room。
-- API Key 只保存为 Android Keystore 保护的 AES-GCM 密文。
-- JSON 备份只包含排期和 `schemaVersion`，不包含昵称、API Key 或网络配置。
+- 应用内保存的 API Key 使用 Android Keystore 保护的 AES-GCM 密文。使用 `-Pweii` 预置的密钥还会出现在 APK 中。
+- JSON 备份包含导出时间、排期及步骤、排期类型及模板步骤，不包含昵称、API Key 或网络配置。当前备份模型为 v3，支持导入 v1–v3，旧版单日排期按起止日期相同的排期恢复。
+- **追加**会为导入的排期分配新 ID，重复追加同一份备份可能产生重复排期。本机已有的同名类型会保留。**替换**会在同一事务内清空本机排期和类型，再写入备份。即使旧备份不含模板，也会清空本机类型，建议先导出当前数据。
+- 导入时会检查起止顺序、日期范围（1900-01-01 至 2100-12-31）和提醒提前量。若某条排期的日期或提醒范围非法，整份备份会在写入前被拒绝。
 - 项目没有广告、统计 SDK、遥测、账号和社交功能。
 
 ## 项目结构
@@ -176,7 +182,7 @@ Room Android instrumented 测试：
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-测试覆盖日期/跨年/逾期计算、提醒时间、AI 正常 JSON、空数组、损坏 JSON、Markdown 代码块、非法日期、多条排期、重复检测，以及 Room 增删改查、搜索、批量插入和事务替换。
+测试覆盖日期/跨年/逾期计算、提醒时间、AI 正常 JSON、空数组、损坏 JSON、Markdown 代码块、非法日期、多条排期、重复检测、步骤进度、排期排序、旧版备份兼容，以及 Room 增删改查、搜索、批量插入和事务替换。
 
 提醒权限的人工验收应覆盖：Android 13+ 首次允许、拒绝和划走通知权限；拒绝后仍可保存排期；已允许时不会重复弹窗；通知渠道关闭；Android 12 及以下不出现运行时通知权限框；从系统设置返回后设置页状态刷新；不存在的系统设置 Intent 安全回退；旋转/重组不重复请求；首次昵称引导先于通知引导；冷启动排期提示不与权限框同时出现；以及无网络时本地排期和通知状态检查仍可用。
 
